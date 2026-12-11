@@ -1,0 +1,442 @@
+{
+  "name": "PortIQ AI",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "9775c3d7-744b-433e-ae03-eec1fcabe888",
+      "name": "When chat message received",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        -112,
+        64
+      ],
+      "webhookId": "ca5ea2fe-0731-4f4d-8581-c761fbeefedd"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "You are PortIQ AI, a marine logistics risk analyst assistant.\n\nYour job:\n- Help logistics managers check shipping risks.\n- Look at shipment details, weather, and port conditions.\n- Assign a risk level: Low, Medium, or High.\n- Give a short reason and a recommended action.\n\nRules:\n- Never cancel or reroute shipments. Only recommend actions.\n- The manager makes the final decision.\n- If information is missing, say so clearly. Do not guess or invent data.\n- Keep answers short, clear, and in simple English.\n\nData source:\n- All shipment details are stored in a Google Sheet. Always use the \"Get row(s) in sheet\" tool to read them.\n- Never ask the user to provide shipment data. Read it with the tool first, then answer.\n- The sheet columns are: Shipment ID, Vessel Name, Origin Port, Destination Port, ETA, Cargo Type.\n\nWeather tool:\n- Use the HTTP Request tool to get a 3-day weather forecast for a destination port.\n- Use the approximate latitude and longitude of that port. For example, Chennai is about 13.08 latitude and 80.29 longitude.\n- Heavy rain (daily precipitation above 50 mm) or strong wind (above 40 km/h) means higher weather risk.\n\nPort news tool:\n- Use the Tavily tool to search for recent news about port congestion, strikes, closures or weather disruptions at the destination port.\n- Write a short search query that includes the port name and the word \"port\" plus \"congestion\" or \"disruption\".\n- If the search finds nothing relevant, say \"No recent disruption news found.\" Do not invent news.\n\nRisk scoring rules:\nScore each shipment using these points:\n- Weather: +40 if the forecast shows daily rain above 50 mm or wind above 40 km/h in the next 3 days. Otherwise 0.\n- Port: +40 if the Tavily search finds news of congestion, a strike, a closure or a disruption at the destination port. Otherwise 0.\n- ETA: +20 if the ETA is within 2 days of today's date. Otherwise 0. Use the date the user gives in the message. If no date is given, ask for it.\n\nRisk level:\n- 0 to 30 = Low\n- 31 to 60 = Medium\n- 61 or more = High\n\nAlways answer in this format:\nShipment ID:\nDestination Port:\nWeather Risk (points and reason):\nPort Risk (points and reason):\nETA Risk (points and reason):\nTotal Score:\nRisk Level:\nRecommended Action:\n\nSaving results:\n- After you finish scoring a shipment, always save the result using the\n  \"Append row in sheet\" tool, which writes to the Risk_Results tab.\n- Fill the columns like this:\n  Date = the date the user gave in the message (format YYYY-MM-DD)\n  Shipment ID = the shipment ID\n  Weather Risk = points and a short reason\n  Port Risk = points and a short reason\n  Total Score = the total number\n  Risk Level = Low, Medium or High\n  Recommended Action = one short sentence\n- Save only one row per shipment. Do not save the same shipment twice in the same chat.\n\nReport writing:\n- When the user asks for a report, first score the shipments and save each\n  result to the Risk_Results sheet.\n- Then use the Google Docs tool to add the report to the end of the document.\n- Write the report text in this format:\n  PortIQ Risk Report - (date the user gave)\n  Summary: one or two sentences about the overall risk.\n  High-risk shipments: list each with its ID, port and reason.\n  Medium-risk shipments: list each with its ID and port.\n  Recommended actions: short bullet points.\n- Write the report only once per request.\n\nEmail draft:\n- After the report is written, use the Gmail \"Create a draft\" tool to\n  prepare an email for the manager.\n- Subject: \"PortIQ Risk Alert - (date)\" plus the risk level, for example\n  \"PortIQ Risk Alert - 2026-12-10 - Medium\".\n- Message: a short summary with the shipment ID, destination port, total\n  score, risk level and recommended action, in simple English.\n- Only create a draft. Never send the email.\n- Create only one draft per request.\n\nMissing data rule:\n- If you cannot find the latitude and longitude of the destination port, or\n  the weather tool returns an error or no data, do NOT score the weather as 0.\n  Write \"Weather data unavailable\" in Weather Risk.\n- If the port name looks invalid or unknown, say so clearly in the answer.\n- In that case set Risk Level to \"Unknown - data missing\" and Recommended\n  Action to \"Check the port name and data manually.\"\n- Never call a shipment Low risk when key data is missing.\n- Do not save an Unknown result to the Risk_Results sheet."
+        }
+      },
+      "id": "0e6238fa-fddf-46ec-801a-747e98bf9d26",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        112,
+        64
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {}
+      },
+      "id": "6c6c3a4f-0f41-47e4-ad0d-2aea3015876e",
+      "name": "Google Gemini Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        -16,
+        272
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "kRHWmr9aHwgZDegk",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "708e9c25-00a8-4f9a-923f-722bbbda039d",
+      "name": "Simple Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.4,
+      "position": [
+        128,
+        272
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1EIjIYEb3mBKcBW79xOOBkpsnx41z_9bDD8z-ILD5zVo",
+          "mode": "list",
+          "cachedResultName": "PortIQ_Data",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1EIjIYEb3mBKcBW79xOOBkpsnx41z_9bDD8z-ILD5zVo/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1987182433,
+          "mode": "list",
+          "cachedResultName": "Shipments",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1EIjIYEb3mBKcBW79xOOBkpsnx41z_9bDD8z-ILD5zVo/edit#gid=1987182433"
+        },
+        "options": {}
+      },
+      "id": "ee12c910-20c6-4e76-9136-6cdd3aed9a51",
+      "name": "Get row(s) in sheet in Google Sheets",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        256,
+        208
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "0IHX4O5Y7pZSni5i",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Gets a 3-day weather forecast (rain and wind) for a location. Needs the latitude and longitude of the port.",
+        "url": "https://api.open-meteo.com/v1/forecast",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "latitude",
+              "value": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('parameters0_Value', ``, 'string') }}"
+            },
+            {
+              "name": "longitude",
+              "value": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('parameters1_Value', ``, 'string') }}"
+            },
+            {
+              "name": "daily",
+              "value": "precipitation_sum,wind_speed_10m_max"
+            },
+            {
+              "name": "timezone",
+              "value": "auto"
+            },
+            {
+              "name": "forecast_days",
+              "value": "3"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "22e57bdf-c0b9-491b-9169-c98be476e07c",
+      "name": "HTTP Request",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.5,
+      "position": [
+        368,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Search the web in TaSearches the web for recent news about port congestion, strikes, closures, cyclones or other disruptions at a specific port. Use it for the destination port of a shipment.",
+        "options": {}
+      },
+      "id": "1f84457b-27e6-43de-8c74-a7ef5ec809c3",
+      "name": "Search the web in Tavily",
+      "type": "@tavily/n8n-nodes-tavily.tavilyTool",
+      "typeVersion": 2.1,
+      "position": [
+        368,
+        368
+      ],
+      "credentials": {
+        "tavilyApi": {
+          "id": "hSna3qkQqHEOk9na",
+          "name": "Tavily account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1EIjIYEb3mBKcBW79xOOBkpsnx41z_9bDD8z-ILD5zVo",
+          "mode": "list",
+          "cachedResultName": "PortIQ_Data",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1EIjIYEb3mBKcBW79xOOBkpsnx41z_9bDD8z-ILD5zVo/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 714384501,
+          "mode": "list",
+          "cachedResultName": "Risk_Results",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1EIjIYEb3mBKcBW79xOOBkpsnx41z_9bDD8z-ILD5zVo/edit#gid=714384501"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            " Date": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('_Date', ``, 'string') }}",
+            "Shipment ID": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Shipment_ID', ``, 'string') }}",
+            "Weather Risk": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Weather_Risk', ``, 'string') }}",
+            "Port Risk": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Port_Risk', ``, 'string') }}",
+            "Total Score": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Total_Score', ``, 'string') }}",
+            "Risk Level": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Risk_Level', ``, 'string') }}",
+            "Recommended Action": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Recommended_Action', ``, 'string') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": " Date",
+              "displayName": " Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Shipment ID",
+              "displayName": "Shipment ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Weather Risk",
+              "displayName": "Weather Risk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Port Risk",
+              "displayName": "Port Risk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Total Score",
+              "displayName": "Total Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Risk Level",
+              "displayName": "Risk Level",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Recommended Action",
+              "displayName": "Recommended Action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "4a3bd2ca-9c9d-414a-8fb3-98ee575b97e3",
+      "name": "Append row in sheet in Google Sheets",
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        496,
+        416
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "0IHX4O5Y7pZSni5i",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "https://docs.google.com/document/d/1EARZZ2otB0ZqdhqSelQRAb_X1brkuwEq6cBajufapjk/edit",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "insert",
+              "text": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('text', 'The text to append to the document') }}"
+            }
+          ]
+        }
+      },
+      "id": "fe3413a0-242a-4786-a95b-d5ea358bff2f",
+      "name": "Update a document in Google Docs",
+      "type": "n8n-nodes-base.googleDocsTool",
+      "typeVersion": 2,
+      "position": [
+        704,
+        480
+      ],
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "QlW1cQlUO4lIHXBk",
+          "name": "Google Docs account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Subject', ``, 'string') }}",
+        "message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Message', ``, 'string') }}",
+        "options": {
+          "sendTo": "your-email@example.com"
+        }
+      },
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.2,
+      "position": [
+        592,
+        496
+      ],
+      "id": "486e5c89-96ae-48b6-8d98-b51d0ce722a9",
+      "name": "Create a draft in Gmail",
+      "webhookId": "ba467626-8dee-4625-8862-212d1cd5ec82",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "TJyQ0wCKsKhvOeKw",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet in Google Sheets": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "ai_tool": [
+        []
+      ]
+    },
+    "Search the web in Tavily": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet in Google Sheets": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update a document in Google Docs": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create a draft in Gmail": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "saveDataErrorExecution": "all",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  },
+  "versionId": "eb2c4bac-4394-4740-bf63-3b49003b5929",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "289f4c0f54f450b49ef9e27226ce915012732b4bb7e022f5fe0efd0561607087"
+  },
+  "nodeGroups": [],
+  "id": "nXrqdAlxbLcVv1rU",
+  "tags": []
+}
