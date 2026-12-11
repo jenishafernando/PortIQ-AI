@@ -1,0 +1,6 @@
+Shipment ID,Vessel Name,Origin Port,Destination Port,ETA,Cargo Type
+SHP001,MV Ocean Star,Singapore,Chennai,2026-12-12,Electronics
+SHP002,MV Blue Wave,Colombo,Tuticorin,2026-12-11,Textiles
+SHP003,MV Sea Falcon,Dubai,Mumbai,2026-12-14,Machinery
+SHP004,MV Coral Queen,Port Klang,Visakhapatnam,2026-12-13,Chemicals
+SHP005,MV Atlas,Jebel Ali,Kochi,2026-12-15,Food Items
